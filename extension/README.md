@@ -53,3 +53,9 @@ node scripts/test-extension.mjs
 最后一个脚本需要 Playwright Chromium；若本机未安装，运行 `pnpm exec playwright install chromium`。它用独立临时浏览器配置和合成数据验证同步、确切/可能匹配、购物车、失败保留旧快照、取消移除和清除缓存。不会访问或修改真实订单。测试截图在 `dist/extension-preview`，仅用于开发演示。
 
 扩展架构参考 Chrome 官方文档：[Content scripts](https://developer.chrome.com/docs/extensions/develop/concepts/content-scripts)、[Storage](https://developer.chrome.com/docs/extensions/reference/api/storage)、[Message passing](https://developer.chrome.com/docs/extensions/develop/concepts/messaging)。
+
+## Chrome 商店发布
+
+运行 `node scripts/build-extension.mjs --store` 生成 `dist/pressed-chrome-store-0.1.1.zip`。商店包只连接线上订单簿，移除 localhost 权限与本地环境选项。普通 `pnpm build:extension` 保留本地开发支持。两种构建均包含图标、隐私政策入口与固定示例数据演示。
+
+运行 `PRESSED_TEST_STORE=1 node scripts/test-extension.mjs` 验证商店包，并生成 `dist/store-assets` 下的 1280×800 商品、购物车和演示截图。截图只使用明确标注的合成数据。提交说明与权限声明见 `extension/store`。可见性为非公开列出；仍需通过 Chrome 商店审核。

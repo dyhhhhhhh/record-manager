@@ -30,3 +30,5 @@ footer { margin-top:24px; }
 .quiet { padding:4px 0; margin-top:10px; color:var(--muted); text-decoration:underline; text-underline-offset:3px; font-size:12px; background:transparent; }
 .quiet:hover { color:var(--ink); background:transparent; }
 ::selection { background:var(--green); color:white; }
+
+footer a { color:var(--green); text-underline-offset:3px; }

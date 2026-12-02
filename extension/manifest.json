@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Pressed · 购买查重",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "浏览唱片商品与购物车时，对照你的 Pressed 订单簿提醒重复购买。",
   "permissions": [
     "storage"
@@ -11,7 +11,13 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Pressed 购买查重"
+    "default_title": "Pressed 购买查重",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
   },
   "content_scripts": [
     {
@@ -46,5 +52,13 @@
   "host_permissions": [
     "https://record-manager-three.vercel.app/*",
     "http://localhost:3000/*"
-  ]
+  ],
+  "minimum_chrome_version": "120",
+  "homepage_url": "https://record-manager-three.vercel.app/extension-privacy.html",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  }
 }
