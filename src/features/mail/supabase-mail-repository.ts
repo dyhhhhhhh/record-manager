@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isExplicitFullCancellation } from "@/features/mail/cancellation";
 
 import { storeRemoteCover } from "@/features/covers/store-cover";
 import {
@@ -69,6 +70,9 @@ export class SupabaseMailSyncRepository implements MailSyncRepository {
   }
 
   private async applyAutomaticStatus(eventId: string, userId: string, payload: MailEventPayload | null) {
+    // Defense in depth while deploying the database migration: a partial/unknown
+    // cancellation must never reach an older RPC that cancels the whole order.
+    if (payload?.type === "cancellation" && !isExplicitFullCancellation(payload)) return;
     const { data, error } = await this.supabase.rpc("apply_mail_event_status", {
       p_user_id: userId,
       p_event_id: eventId

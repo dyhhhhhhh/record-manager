@@ -94,6 +94,9 @@ export const shipmentPayloadSchema = eventBaseSchema.extend({
 
 export const cancellationPayloadSchema = eventBaseSchema.extend({
   type: z.literal("cancellation"),
+  // Missing scope on historical events is deliberately not assumed to mean whole-order.
+  cancellationScope: z.enum(["full", "items", "unknown"]).optional(),
+  cancelledItems: z.array(parsedOrderItemSchema.omit({ unitPrice: true, imageUrl: true })).optional(),
   itemHints: z.array(z.string().trim().min(1)).default([]),
   items: z.array(parsedOrderItemSchema).default([])
 });

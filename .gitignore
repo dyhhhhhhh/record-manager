@@ -23,3 +23,8 @@ next-env.d.ts
 # system files
 .DS_Store
 *.pem
+
+/dist/
+
+/public/downloads/*.zip
+/supabase/.temp/

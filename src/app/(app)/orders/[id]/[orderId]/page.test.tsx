@@ -113,3 +113,18 @@ describe("pending order cancellation control", () => {
     expect(screen.queryByRole("button", { name: "导入" })).not.toBeInTheDocument();
   });
 });
+
+describe('item-scoped cancellation-only detail', () => {
+  afterEach(cleanup);
+  it('shows review without declaring the entire order cancelled', async () => {
+    database.event = {
+      ...confirmation, merchant: 'hmv', event_type: 'cancellation', authentication_verified: true,
+      parsed_payload: { merchant: 'hmv', type: 'cancellation', externalOrderId: '92000001', occurredAt: '2026-12-02T00:00:00.000Z', cancellationScope: 'items',
+        items: [{ albumTitle: 'Partial Album', artistName: 'Artist', unitPrice: '1000', quantity: 1 }], itemHints: ['Artist · Partial Album'] }
+    };
+    render(await OrderDetailPage({ params: Promise.resolve({ id: 'hmv', orderId: '92000001' }), searchParams: Promise.resolve({}) }));
+    expect(screen.getByRole('heading', { name: '取消邮件待核对' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '取消通知涉及的商品，尚未确认取消范围' })).toBeInTheDocument();
+    expect(screen.queryByText('该订单已取消，未导入唱片簿')).not.toBeInTheDocument();
+  });
+});

@@ -8,8 +8,9 @@ import {
   type OrderConfirmationPayload
 } from "@/types/domain";
 import { mergeOrderConfirmationMetadata } from "@/features/orders/item-enrichment";
+import { isExplicitFullCancellation } from "@/features/mail/cancellation";
 
-export type UnifiedOrderState = "pending_import" | FulfillmentStatus | "cancelled" | "failed";
+export type UnifiedOrderState = "pending_import" | FulfillmentStatus | "cancelled" | "failed" | "cancellation_review";
 
 export type UnifiedMailEvent = {
   id: string;
@@ -54,12 +55,13 @@ export type UnifiedOrderRow = {
   canImport: boolean;
   manuallyCancelled: boolean;
   pendingCancellationEventId: string | null;
+  needsCancellationReview?: boolean;
   items: Array<{ albumTitle: string; artistName: string; cancelledAt: string | null }>;
   payload: OrderConfirmationPayload | null;
   events: UnifiedMailEvent[];
 };
 
-const FILTER_STATUSES = new Set(["all", "pending_import", "ordered", "shipped", "received", "cancelled", "failed"]);
+const FILTER_STATUSES = new Set(["all", "pending_import", "ordered", "shipped", "received", "cancelled", "failed", "cancellation_review"]);
 
 export function statusEventCanAffectOrder(event: Pick<UnifiedMailEvent, "status" | "authentication_verified">) {
   return event.status === "applied" || (event.status === "pending" && event.authentication_verified);
@@ -119,11 +121,13 @@ export function buildUnifiedOrderRows(
       .find((parsed) => parsed.type !== "order_confirmation" && parsed.items.length)?.items ?? [];
     const hasCancellation = groupedEvents.some((event) =>
       event.event_type === "cancellation"
+      && isExplicitFullCancellation(event.parsed_payload)
       && statusEventCanAffectOrder(event)
     );
     const hasParsedCancellation = parsedEvents.some(({ event, parsed }) =>
       event.event_type === "cancellation"
       && parsed.type === "cancellation"
+      && parsed.cancellationScope === "full"
     );
     const manuallyCancelled = Boolean(confirmation?.event.manually_cancelled_at);
     const pendingCancellationEventId = !order && confirmation && !hasParsedCancellation
@@ -133,6 +137,9 @@ export function buildUnifiedOrderRows(
       event.event_type === "shipment"
       && statusEventCanAffectOrder(event)
     );
+    const needsCancellationReview = groupedEvents.some((event) => event.event_type === "cancellation"
+      && (event.status === "pending" || event.status === "failed")
+      && (!isExplicitFullCancellation(event.parsed_payload) || !event.authentication_verified));
 
     let state: UnifiedOrderState;
     if (order) {
@@ -143,6 +150,8 @@ export function buildUnifiedOrderRows(
       state = "shipped";
     } else if (payload) {
       state = "pending_import";
+    } else if (needsCancellationReview) {
+      state = "cancellation_review";
     } else {
       state = "failed";
     }
@@ -178,6 +187,7 @@ export function buildUnifiedOrderRows(
         && !manuallyCancelled,
       manuallyCancelled,
       pendingCancellationEventId,
+      needsCancellationReview,
       items,
       payload,
       events: groupedEvents
@@ -196,7 +206,7 @@ export function filterUnifiedOrderRows(
   return rows.filter((row) => {
     const matchesMerchant = merchant === "all" || row.merchant === merchant;
     const matchesStatus = status === "all"
-      || (status === "pending_import" ? row.canImport : row.state === status);
+      || (status === "pending_import" ? row.canImport : status === "cancellation_review" ? row.needsCancellationReview : row.state === status);
     const matchesQuery = !query
       || row.externalOrderId.toLocaleLowerCase().includes(query)
       || row.items.some((item) =>

@@ -1,13 +1,14 @@
 "use client";
 
-import { Disc3, LogOut, Menu, PackageSearch, X } from "lucide-react";
+import { Disc3, LogOut, Menu, PackageSearch, Puzzle, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 const destinations = [
   { href: "/", label: "唱片", icon: Disc3, active: (pathname: string) => pathname === "/" },
-  { href: "/orders", label: "订单", icon: PackageSearch, active: (pathname: string) => pathname.startsWith("/orders") }
+  { href: "/orders", label: "订单", icon: PackageSearch, active: (pathname: string) => pathname.startsWith("/orders") },
+  { href: "/extension", label: "插件", icon: Puzzle, active: (pathname: string) => pathname === "/extension" }
 ] as const;
 
 export function ResponsiveNavigation({ signOutAction }: { signOutAction: () => void | Promise<void> }) {

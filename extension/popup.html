@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Pressed · 购买查重</title><link rel="stylesheet" href="popup.css"></head>
+<body>
+<main>
+  <header><span class="record" aria-hidden="true"></span><div><h1>购买前，再看一眼。</h1><p>Pressed 购买查重</p></div></header>
+  <section aria-label="订单簿连接">
+    <label for="origin">连接的订单簿</label>
+    <select id="origin"><option value="https://record-manager-three.vercel.app">我的 Pressed 订单簿</option><option value="http://localhost:3000">本地开发环境</option></select>
+    <p id="status" role="status" aria-live="polite">正在读取同步状态…</p>
+    <p id="mail-time" class="muted"></p>
+    <div class="actions"><button id="sync">同步购买记录</button><button id="open" class="secondary">打开订单簿</button></div>
+    <p id="error" role="alert" hidden></p>
+  </section>
+  <section class="guide" aria-label="提醒含义">
+    <p><strong>已购买</strong><span>条码或可靠商品编号相同</span></p>
+    <p><strong class="amber">可能重复</strong><span>同专辑、不同版本或待导入订单</span></p>
+    <p class="note">未发货也会提醒，已取消的商品会排除。购物前先在订单簿同步邮件，再更新这里的记录。</p>
+  </section>
+  <footer><p>支持 iMusic、HMV、CDJapan、Mutant、Black Screen 与 Laced。仅在本机比对，不向商店上传订单库。</p><button id="clear" class="quiet">清除本机购买记录</button></footer>
+</main><script src="popup.js"></script>
+</body></html>

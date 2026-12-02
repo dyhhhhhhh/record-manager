@@ -50,12 +50,18 @@ function lineAmount(text: string, labelPattern: RegExp, label: string) {
   return yenAmount(line?.slice(line.indexOf(":") + 1), label);
 }
 
-function parseTextItems(text: string) {
+function parseTextItems(text: string, cancelledOnly = false) {
   const items: ParsedOrderItem[] = [];
   let current: Partial<ParsedOrderItem> = {};
+  let currentStatus = "";
 
   const finish = () => {
     if (!current.albumTitle) return;
+    if (cancelledOnly && (!/^cancel(?:led|ed)$/i.test(currentStatus) || current.quantity === undefined)) {
+      current = {};
+      currentStatus = "";
+      return;
+    }
     if (!current.unitPrice) throw new Error(`HMV 商品“${current.albumTitle}”缺少单价`);
     items.push({
       albumTitle: current.albumTitle,
@@ -64,6 +70,7 @@ function parseTextItems(text: string) {
       quantity: current.quantity ?? 1
     });
     current = {};
+    currentStatus = "";
   };
 
   for (const rawLine of text.split(/\r?\n/)) {
@@ -81,11 +88,13 @@ function parseTextItems(text: string) {
       const quantity = fieldValue(line, "Quantity");
       if (unitPrice) current.unitPrice = yenAmount(unitPrice, "商品单价");
       if (quantity) current.quantity = Number(quantity);
+      const status = fieldValue(line, "Status");
+      if (status) currentStatus = status;
     }
   }
   finish();
 
-  if (!items.length) throw new Error("HMV 邮件中未找到商品");
+  if (!items.length && !cancelledOnly) throw new Error("HMV 邮件中未找到商品");
   return items;
 }
 
@@ -155,7 +164,7 @@ export function parseHmvParsedMessage(message: ParsedMail): MailEventPayload | n
     externalOrderId: orderIdFromText(text),
     occurredAt: message.date.toISOString()
   };
-  const parsedItems = parseTextItems(text);
+  const parsedItems = parseTextItems(text, type === "cancellation");
   const items = typeof message.html === "string" ? attachHtmlMetadata(parsedItems, message.html) : parsedItems;
 
   if (type === "order_confirmation") {
@@ -181,6 +190,10 @@ export function parseHmvParsedMessage(message: ParsedMail): MailEventPayload | n
 
   return mailEventPayloadSchema.parse({
     ...base,
+    ...(type === "cancellation" ? {
+      cancellationScope: items.length ? "items" : "unknown",
+      cancelledItems: items.map(({ albumTitle, artistName, quantity, productUrl }) => ({ albumTitle, artistName, quantity, productUrl }))
+    } : {}),
     itemHints: items.map((item) => `${item.artistName} · ${item.albumTitle}`),
     items
   });

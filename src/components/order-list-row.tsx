@@ -37,6 +37,7 @@ export function OrderListRow({ order }: { order: UnifiedOrderRow }) {
               {EVENT_LABELS[eventType]}
             </span>
           ))}
+          {order.needsCancellationReview ? <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-900">取消待确认</span> : null}
         </div>
       </div>
 

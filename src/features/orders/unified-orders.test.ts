@@ -31,7 +31,7 @@ const event = (
   received_at: type === "order_confirmation" ? "2026-07-29T03:27:10.000Z" : "2026-07-31T03:27:10.000Z",
   parsed_payload: type === "order_confirmation"
     ? confirmationPayload
-    : { merchant: "imusic", type, externalOrderId: "90000001", occurredAt: "2026-07-31T03:27:10.000Z", itemHints: [], items: [] },
+    : { merchant: "imusic", type, externalOrderId: "90000001", occurredAt: "2026-07-31T03:27:10.000Z", itemHints: [], items: [], ...(type === "cancellation" ? { cancellationScope: "full" } : {}) },
   parse_errors: [],
   authentication_verified: authenticationVerified,
   related_order_id: null,
@@ -318,9 +318,20 @@ describe("unified order rows", () => {
 
     expect(buildUnifiedOrderRows([cancellation], [])[0]).toMatchObject({
       merchant: "hmv",
-      state: "cancelled",
+      state: "cancellation_review",
+      needsCancellationReview: true,
       canImport: false,
       items: [{ albumTitle: "Cancelled Album", artistName: "Artist", cancelledAt: null }]
     });
+  });
+});
+
+describe('cancellation review instead of whole-order inference', () => {
+  it.each(['items', 'unknown', undefined])('keeps confirmation importable for %s scope', (scope) => {
+    const cancellation = event('partial', 'cancellation');
+    cancellation.parsed_payload = { ...cancellation.parsed_payload, cancellationScope: scope } as typeof cancellation.parsed_payload;
+    const row = buildUnifiedOrderRows([event('confirmation', 'order_confirmation'), cancellation], [])[0];
+    expect(row).toMatchObject({ state: 'pending_import', canImport: true, needsCancellationReview: true });
+    expect(filterUnifiedOrderRows([row], { query: '', status: 'cancellation_review' })).toHaveLength(1);
   });
 });

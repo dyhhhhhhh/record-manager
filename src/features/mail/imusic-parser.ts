@@ -2,6 +2,7 @@ import { load } from "cheerio";
 import { simpleParser, type ParsedMail } from "mailparser";
 
 import { isTrustedImusicCoverUrl } from "@/features/covers/trusted-cover-url";
+import { imusicCancellation } from "@/features/mail/cancellation";
 import {
   mailEventPayloadSchema,
   type MailEventPayload,
@@ -192,5 +193,7 @@ export function parseImusicParsedMessage(message: ParsedMail): MailEventPayload 
   }
 
   const itemHints = textItemHints(message.text ?? "");
-  return mailEventPayloadSchema.parse({ ...base, itemHints });
+  return mailEventPayloadSchema.parse({ ...base, itemHints,
+    ...(type === "cancellation" ? imusicCancellation(message.text ?? "", base.externalOrderId) : {})
+  });
 }

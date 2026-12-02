@@ -5,14 +5,15 @@
   "type": "module",
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node scripts/build-extension.mjs && next build",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "owner:set-password": "node --env-file=.env.local scripts/set-owner-password.ts"
+    "owner:set-password": "node --env-file=.env.local scripts/set-owner-password.ts",
+    "build:extension": "node scripts/build-extension.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "0.12.4",
@@ -28,16 +29,20 @@
     "zod": "4.4.3"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
     "@playwright/test": "1.62.1",
     "@tailwindcss/postcss": "4.3.3",
     "@testing-library/jest-dom": "6.8.0",
     "@testing-library/react": "16.3.0",
+    "@types/chrome": "^0.3.9",
     "@types/mailparser": "3.4.6",
     "@types/node": "24.5.2",
     "@types/react": "19.1.14",
     "@types/react-dom": "19.1.9",
+    "esbuild": "^0.28.2",
     "eslint": "9.36.0",
     "eslint-config-next": "16.2.12",
+    "fflate": "^0.8.3",
     "jsdom": "27.0.0",
     "tailwindcss": "4.3.3",
     "typescript": "5.9.2",

@@ -27,6 +27,7 @@ const STATUS_OPTIONS = [
   { value: "shipped", label: "已发货", tone: "green" },
   { value: "received", label: "已收到", tone: "teal" },
   { value: "cancelled", label: "已取消", tone: "red" },
+  { value: "cancellation_review", label: "取消待确认", tone: "amber" },
   { value: "failed", label: "解析失败", tone: "orange" }
 ] as const satisfies readonly CustomSelectOption[];
 

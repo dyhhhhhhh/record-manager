@@ -6,6 +6,9 @@ import { CustomSelect, type CustomSelectOption } from "@/components/custom-selec
 import { ImportOrderButton } from "@/components/import-order-button";
 import { OrderCancellationForm } from "@/components/order-cancellation-form";
 import { OrderStatus } from "@/components/order-status";
+import { MailCancellationReview } from "@/components/mail-cancellation-review";
+import { isExplicitFullCancellation, suggestCancellationItems } from "@/features/mail/cancellation";
+import { confirmMailCancellationAction, ignoreMailCancellationAction } from "@/features/orders/cancellation-actions";
 import { isTrustedCoverUrl } from "@/features/covers/trusted-cover-url";
 import { importOrderFromDetailAction } from "@/features/orders/import-actions";
 import {
@@ -22,14 +25,14 @@ import { formatShanghaiDateTime, toShanghaiDateTimeInput } from "@/lib/date-time
 import { requireSupabaseData } from "@/lib/supabase/query-result";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { MERCHANT_LABELS } from "@/lib/merchant";
-import { merchantSchema } from "@/types/domain";
+import { cancellationPayloadSchema, merchantSchema } from "@/types/domain";
 
 type OrderPageProps = {
   params: Promise<{ id: string; orderId: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
-type TimelineEvent = UnifiedMailEvent & { subject: string };
+type TimelineEvent = UnifiedMailEvent & { subject: string; cancellation_resolution?: unknown };
 
 const EVENT_CONFIG = {
   order_confirmation: { label: "下单确认", icon: Mail, className: "bg-blue-50 text-blue-800" },
@@ -45,6 +48,10 @@ const EVENT_STATUS = {
 } as const;
 
 function eventStatusLabel(event: TimelineEvent) {
+  if (event.event_type === "cancellation" && event.status === "applied"
+    && !event.cancellation_resolution && !isExplicitFullCancellation(event.parsed_payload)) return "历史取消，范围待核查";
+  if (event.event_type === "cancellation" && event.status === "pending"
+    && !isExplicitFullCancellation(event.parsed_payload)) return "取消范围待确认";
   if (
     event.status === "pending"
     && event.event_type !== "order_confirmation"
@@ -120,7 +127,7 @@ export default async function OrderDetailPage({ params, searchParams }: OrderPag
       .maybeSingle(),
     supabase
       .from("mail_events")
-      .select("id,merchant,event_type,status,external_order_id,subject,received_at,parsed_payload,parse_errors,authentication_verified,related_order_id,manually_cancelled_at")
+      .select("id,merchant,event_type,status,external_order_id,subject,received_at,parsed_payload,parse_errors,authentication_verified,related_order_id,manually_cancelled_at,cancellation_resolution")
       .eq("merchant", merchant)
       .eq("external_order_id", externalOrderId)
       .order("received_at", { ascending: false })
@@ -163,6 +170,29 @@ export default async function OrderDetailPage({ params, searchParams }: OrderPag
 
       {query.error ? <div className="mt-6 rounded-xl bg-red-50 p-4 text-sm text-red-800">{String(query.error)}</div> : null}
       <MailTimeline events={events} />
+      {events.some((event) => event.event_type === "cancellation" && event.status === "applied" && !event.cancellation_resolution && !isExplicitFullCancellation(event.parsed_payload)) ?
+        <p className="mt-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">此订单存在旧版处理过的取消通知，取消范围尚未确认。请核对原邮件；如曾把部分取消误作整单取消，可先恢复订单，再按实际取消商品和最终金额调整。系统不会自动恢复历史订单。</p> : null}
+      {events.filter((event) => event.event_type === "cancellation" && (event.status === "pending" || event.status === "failed")).map((event) => {
+        const parsed = cancellationPayloadSchema.safeParse(event.parsed_payload);
+        const suggestion = parsed.success ? suggestCancellationItems(parsed.data, order?.order_items ?? []) : { selectedIds: [], unmatched: [] };
+        return <section className="mt-6 rounded-2xl border border-amber-200 bg-amber-50/60 p-5" key={event.id}>
+          <h2 className="text-lg font-semibold">取消邮件待核对</h2>
+          <p className="mt-2 text-sm">{event.subject}</p>
+          <p className="mt-2 text-sm text-[var(--muted)]">{isExplicitFullCancellation(event.parsed_payload)
+            ? "正文说明整单取消。" : "这封邮件没有可靠的整单取消依据，不会自动取消整单。"}
+            {!event.authentication_verified ? " 发件人认证未通过，请先在邮箱核实邮件真实性。" : ""}</p>
+          {parsed.success && parsed.data.itemHints.length ? <ul className="mt-3 list-disc space-y-1 pl-5 text-sm">{parsed.data.itemHints.map((hint, index) => <li key={index}>{hint}</li>)}</ul> : null}
+          {suggestion.unmatched.length ? <p className="mt-3 text-sm text-amber-900">以下商品名称、数量或版本未能唯一匹配，未自动勾选：{suggestion.unmatched.join("；")}</p> : null}
+          {order && !order.cancelled_at ? <MailCancellationReview
+            action={confirmMailCancellationAction.bind(null, event.id, order.id, merchant, externalOrderId)}
+            currency={order.currency} currentTotal={String(order.effective_total)} selectedIds={suggestion.selectedIds}
+            items={order.order_items.filter((item) => !item.cancelled_at).map((item) => ({ id: item.id, title: item.album_title, artist: item.artist_name, quantity: item.quantity }))}
+          /> : <p className="mt-3 text-sm text-[var(--muted)]">{order?.cancelled_at ? "订单已取消，请核对是否为重复通知。" : unified.canImport ? "先导入下单邮件，再在这里核对取消商品和最终金额。" : "当前无法导入，请先核对取消通知；只有确认不适用的邮件才应忽略。"}</p>}
+          <form action={ignoreMailCancellationAction.bind(null, event.id, merchant, externalOrderId)} className="mt-4">
+            <button className="text-sm text-[var(--muted)] underline underline-offset-4">忽略这封取消通知（不修改订单）</button>
+          </form>
+        </section>;
+      })}
 
       {order ? (
         <div className="mt-8 grid gap-5 xl:grid-cols-[1fr_340px]">
@@ -309,7 +339,7 @@ export default async function OrderDetailPage({ params, searchParams }: OrderPag
         </div>
       ) : unified.items.length ? (
         <div className="mt-8 rounded-3xl border border-red-200 bg-red-50/60 p-6">
-          <h2 className="text-xl font-semibold text-red-900">该订单已取消，未导入唱片簿</h2>
+          <h2 className="text-xl font-semibold text-red-900">{unified.state === "cancelled" ? "该订单已取消，未导入唱片簿" : "取消通知涉及的商品，尚未确认取消范围"}</h2>
           <div className="mt-5 grid gap-3 sm:grid-cols-2">
             {unified.items.map((item, index) => (
               <article className="rounded-2xl border border-red-100 bg-white/70 p-4" key={`${item.albumTitle}-${index}`}>
@@ -321,8 +351,8 @@ export default async function OrderDetailPage({ params, searchParams }: OrderPag
         </div>
       ) : (
         <div className="mt-8 rounded-3xl border border-orange-200 bg-orange-50 p-8">
-          <h2 className="text-xl font-semibold text-orange-900">订单邮件暂时无法解析</h2>
-          <p className="mt-2 text-orange-800">请返回订单页，选择合适的时间范围后同步邮件。</p>
+          <h2 className="text-xl font-semibold text-orange-900">{unified.needsCancellationReview ? "等待下单邮件或人工核对" : "订单邮件暂时无法解析"}</h2>
+          <p className="mt-2 text-orange-800">{unified.needsCancellationReview ? "暂时没有可导入的下单信息。请同步对应的下单邮件，再核对取消范围；此时不会自动取消整单。" : "请返回订单页，选择合适的时间范围后同步邮件。"}</p>
         </div>
       )}
     </section>
