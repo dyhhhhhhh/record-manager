@@ -7,7 +7,8 @@ import { buildOrderMailSearchQueries } from "@/features/mail/imap-gateway";
 const expectedSubjects = [
   { subject: "Order Acknowledgment" },
   { subject: "Your order has been dispatched" },
-  { subject: "Order cancelled" }
+  { subject: "Order cancelled" },
+  { subject: "Item(s) cancelled on" }
 ];
 
 const expectedMerchantQueries = [

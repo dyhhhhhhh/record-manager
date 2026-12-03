@@ -1,10 +1,11 @@
 import type { CancellationPayload } from "@/types/domain";
 
 export function imusicCancellation(text: string, orderId: string): Pick<CancellationPayload, "cancellationScope" | "cancelledItems"> {
-  const partial = /\b(?:partial(?:ly)?|remaining|following items? (?:has|have) been cancel|items? (?:in|from) your order)\b/i.test(text);
+  const supplierCancellation = new RegExp(`\\bfollowing item\\(s\\) on your order ${orderId}\\b[\\s\\S]{0,300}we have cancel(?:led|ed) it from your order\\b`, "i").test(text);
+  const partial = supplierCancellation || /\b(?:partial(?:ly)?|remaining|following items? (?:has|have) been cancel|items? (?:in|from) your order)\b/i.test(text);
   const full = new RegExp(`\\byour (?:entire )?order (?:no\\.?\\s*|number\\s*:?\\s*|#)${orderId}\\s+has been cancel(?:led|ed) and will not be delivered\\b`, "i").test(text);
   const cancelledItems = text.split(/\r?\n/).flatMap((line) => {
-    const match = line.trim().match(/^(\d+)\s+pc\.\s+(.+)$/i);
+    const match = line.trim().match(/^(\d+)\s+pc\.\s+(?:cancelled\s+[a-z]{3}\s+\d{1,2}\s+\d{2}:\d{2}\s+)?(.+)$/i);
     if (!match || !Number.isSafeInteger(Number(match[1])) || Number(match[1]) < 1) return [];
     const parts = match[2].split(" · ");
     return [{ albumTitle: parts.length === 2 ? parts[1] : match[2], artistName: parts.length === 2 ? parts[0] : "未知艺人", quantity: Number(match[1]) }];

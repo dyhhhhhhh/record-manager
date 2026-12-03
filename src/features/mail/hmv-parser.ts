@@ -164,7 +164,17 @@ export function parseHmvParsedMessage(message: ParsedMail): MailEventPayload | n
     externalOrderId: orderIdFromText(text),
     occurredAt: message.date.toISOString()
   };
-  const parsedItems = parseTextItems(text, type === "cancellation");
+  const singleItemCancellation = type === "cancellation"
+    && /\bthe following title in your order\b/i.test(text)
+    && /\bwe have now cancel(?:led|ed) this item from your order\b/i.test(text);
+  let parsedItems = parseTextItems(text, type === "cancellation");
+  if (singleItemCancellation && !parsedItems.length && /^\s*Quantity\s*:\s*[1-9]\d*\s*$/im.test(text)) {
+    const candidates = parseTextItems(text);
+    const statuses = [...text.matchAll(/^\s*Status\s*:\s*(.+)$/gim)].map((match) => match[1].trim());
+    if (candidates.length === 1 && statuses.every((status) => /^(?:cancelled|canceled|deleted(?:\s*-\s*no longer available(?:\s*\/\/.*)?)?|discontinued|unavailable)$/i.test(status))) {
+      parsedItems = candidates;
+    }
+  }
   const items = typeof message.html === "string" ? attachHtmlMetadata(parsedItems, message.html) : parsedItems;
 
   if (type === "order_confirmation") {
@@ -191,7 +201,7 @@ export function parseHmvParsedMessage(message: ParsedMail): MailEventPayload | n
   return mailEventPayloadSchema.parse({
     ...base,
     ...(type === "cancellation" ? {
-      cancellationScope: items.length ? "items" : "unknown",
+      cancellationScope: items.length || singleItemCancellation ? "items" : "unknown",
       cancelledItems: items.map(({ albumTitle, artistName, quantity, productUrl }) => ({ albumTitle, artistName, quantity, productUrl }))
     } : {}),
     itemHints: items.map((item) => `${item.artistName} · ${item.albumTitle}`),

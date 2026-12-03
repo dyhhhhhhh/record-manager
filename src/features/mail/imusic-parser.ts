@@ -18,7 +18,8 @@ type HeaderInput = {
 const SUBJECT_PATTERNS: Array<[MailEventType, RegExp]> = [
   ["order_confirmation", /^Order Acknowledgment \((\d+)\)$/i],
   ["shipment", /^Your order has been dispatched \(order no\.\s*(\d+)\)$/i],
-  ["cancellation", /^Order cancelled \(order no\.\s*(\d+)\)$/i]
+  ["cancellation", /^Order cancelled \(order no\.\s*(\d+)\)$/i],
+  ["cancellation", /^Item\(s\) cancelled on (\d+)$/i]
 ];
 
 export function classifyImusicHeaders(headers: HeaderInput): MailEventType | null {
@@ -83,7 +84,7 @@ function textItemHints(text: string) {
   return text
     .split(/\r?\n/)
     .map((line) => line.trim())
-    .map((line) => line.match(/^\d+\s+pc\.\s+(.+)$/i)?.[1])
+    .map((line) => line.match(/^\d+\s+pc\.\s+(?:cancelled\s+[a-z]{3}\s+\d{1,2}\s+\d{2}:\d{2}\s+)?(.+)$/i)?.[1])
     .filter((line): line is string => Boolean(line));
 }
 

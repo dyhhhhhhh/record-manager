@@ -7,7 +7,8 @@ import type { MailHeader, MailboxGateway } from "@/features/mail/mail-sync";
 const IMUSIC_ORDER_SUBJECTS = [
   "Order Acknowledgment",
   "Your order has been dispatched",
-  "Order cancelled"
+  "Order cancelled",
+  "Item(s) cancelled on"
 ] as const;
 
 const HMV_ORDER_SUBJECTS = [

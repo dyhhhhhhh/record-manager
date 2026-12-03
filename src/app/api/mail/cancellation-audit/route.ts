@@ -42,11 +42,16 @@ export async function POST(request: Request) {
       const message = await simpleParser(source);
       const text = message.text ?? "";
       const excerpts = text.split(/\r?\n/).filter((line) => /cancel|キャンセル/i.test(line)).map((line) => line.trim().slice(0, 400)).slice(0, 12);
+      const itemLines = classification?.type === "cancellation"
+        ? text.split(/\r?\n/).filter((line) => /^\s*(?:Artist|Title|Quantity|Unit Price|Status)\s*:/i.test(line)).slice(0, 100)
+        : [];
+      const reviewText = !classification && /キャンセルとさせて|we cancel(?:ed|led) your order/i.test(text)
+        ? text.slice(0, 8000) : undefined;
       let payload = null;
       let error = null;
       try { payload = (await parseOrderMessage(source))?.payload ?? null; }
       catch (cause) { error = cause instanceof Error ? cause.message : "Parse failed"; }
-      messages.push({ uid: header.uid, messageId: header.messageId, subject: header.subject, receivedAt: header.receivedAt, classification, excerpts, payload, error });
+      messages.push({ uid: header.uid, messageId: header.messageId, subject: header.subject, receivedAt: header.receivedAt, classification, excerpts, itemLines, reviewText, payload, error });
     }
     return NextResponse.json({ uidValidity, total: all.length, messages, next: remaining.length > page.length ? page.at(-1) : null }, { headers: { "Cache-Control": "no-store" } });
   } catch (cause) {
