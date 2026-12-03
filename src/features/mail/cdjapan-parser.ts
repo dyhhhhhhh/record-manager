@@ -18,7 +18,7 @@ type HeaderInput = {
 
 const CONFIRMATION_SUBJECT = /^Order Confirmation #(\d+)$/;
 const SHIPMENT_SUBJECT = "Order Update: We Shipped Your Order Today";
-const CANCELLATION_REPLY_SUBJECT = /^(?:re:\s*)*cancel order number\s*(\d+)\s*$/i;
+const CANCELLATION_REPLY_SUBJECT = /^(?:re:\s*)*cancel order\s*(?:number\s*)?(\d+)\s*$/i;
 
 export function cdJapanCancellationReply(message: ParsedMail) {
   const orderId = message.subject?.trim().match(CANCELLATION_REPLY_SUBJECT)?.[1];

@@ -13,6 +13,10 @@ describe("CDJapan cancellation replies", () => {
       expect(await parseOrderMessage(source(text))).toMatchObject({ payload: { cancellationScope: "unknown" } });
     }
   });
+  it("accepts a reply title without the word number", async () => {
+    const mail = source("We canceled your order 12345 and refunded it.").toString().replace("cancel order number", "cancel order");
+    expect(await parseOrderMessage(Buffer.from(mail))).toMatchObject({ payload: { cancellationScope: "full" } });
+  });
   it("rejects unrelated senders", async () => {
     expect(await parseOrderMessage(source("We canceled your order 12345 and refunded it.", "info@example.com"))).toBeNull();
   });
