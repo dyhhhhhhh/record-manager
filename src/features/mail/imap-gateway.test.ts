@@ -40,6 +40,7 @@ const expectedMerchantQueries = [
     ]
   },
   { from: "orders@cdjapan.co.jp", subject: "Order Confirmation #" },
+  { from: "cdjapan.co.jp", subject: "cancel order number" },
   { from: "info@cdjapan.co.jp", subject: "Order Update: We Shipped Your Order Today" }
 ];
 

@@ -221,7 +221,7 @@ export class SupabaseMailSyncRepository implements MailSyncRepository {
 
     if (existingEvent) {
       const nextStatus = resolveReprocessedEventStatus(existingEvent.status, event.status);
-      if (nextStatus === "ignored") return;
+      if (existingEvent.status === "ignored") return;
 
       if (nextStatus === "applied") {
         if (!event.payload) return;

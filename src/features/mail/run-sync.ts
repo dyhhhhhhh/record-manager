@@ -7,14 +7,15 @@ import { SupabaseMailSyncRepository } from "@/features/mail/supabase-mail-reposi
 import { getServerEnv } from "@/lib/env";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
-export async function runOwnerMailSync(userId: string, selection: MailSyncRange | "full" = "since_last") {
+export async function runOwnerMailSync(userId: string, selection: MailSyncRange | "full" | "history" = "since_last", afterUid = 0) {
   const env = getServerEnv();
   return syncMailbox({
     userId,
     mailbox: env.QQ_IMAP_EMAIL,
     now: new Date(),
-    mode: selection === "full" ? "full" : "incremental",
-    range: selection === "full" ? "since_last" : selection,
+    mode: selection === "history" ? "history" : selection === "full" ? "full" : "incremental",
+    afterUid,
+    range: selection === "full" || selection === "history" ? "since_last" : selection,
     gateway: new QqImapGateway(env.QQ_IMAP_EMAIL, env.QQ_IMAP_AUTH_CODE),
     repository: new SupabaseMailSyncRepository(createSupabaseAdminClient()),
     classify: classifyOrderHeaders,

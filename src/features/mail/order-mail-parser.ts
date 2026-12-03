@@ -4,7 +4,7 @@ import {
   classifyBlackScreenHeaders,
   parseBlackScreenParsedMessage
 } from "@/features/mail/black-screen-parser";
-import { classifyCdJapanHeaders, parseCdJapanParsedMessage } from "@/features/mail/cdjapan-parser";
+import { cdJapanCancellationReply, classifyCdJapanHeaders, parseCdJapanParsedMessage } from "@/features/mail/cdjapan-parser";
 import { parseHmvParsedMessage, classifyHmvHeaders } from "@/features/mail/hmv-parser";
 import { classifyImusicHeaders, parseImusicParsedMessage } from "@/features/mail/imusic-parser";
 import { classifyLacedHeaders, parseLacedParsedMessage } from "@/features/mail/laced-parser";
@@ -48,6 +48,7 @@ export type ParsedOrderMessage = {
   payload: MailEventPayload;
   automaticStatusTrusted: boolean;
   trustWarning?: string;
+  ignoreReason?: string;
 };
 
 export async function parseOrderMessage(source: Buffer | string): Promise<ParsedOrderMessage | null> {
@@ -60,6 +61,8 @@ export async function parseOrderMessage(source: Buffer | string): Promise<Parsed
   return {
     payload,
     automaticStatusTrusted: authentication.trusted,
+    ...(payload.merchant === "cdjapan" && payload.type === "cancellation" && cdJapanCancellationReply(message)?.declined
+      ? { ignoreReason: "客服明确拒绝取消，保留原订单" } : {}),
     ...(authentication.warning ? { trustWarning: authentication.warning } : {})
   };
 }

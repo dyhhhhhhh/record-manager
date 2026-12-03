@@ -53,7 +53,7 @@ class FakeGateway implements MailboxGateway {
     this.searchCriteria = criteria;
     return this.headers.map((header) => header.uid);
   }
-  async fetchHeaders() { return this.headers; }
+  async fetchHeaders(uids: number[]) { return this.headers.filter((header) => uids.includes(header.uid)); }
   async fetchSource(uid: number) {
     this.fetchedSources.push(uid);
     return Buffer.from(`source-${uid}`);
@@ -386,6 +386,37 @@ describe("mail synchronization", () => {
 
     expect(gateway.searchCriteria).toEqual({ since: new Date("2025-08-01T00:00:00Z") });
     expect(repository.events[0]).toMatchObject({ reprocessExisting: true });
+  });
+
+  it("pages all history without advancing the incremental cursor until the final page", async () => {
+    const gateway = new FakeGateway();
+    const template = gateway.headers[0];
+    gateway.headers.splice(0, gateway.headers.length, ...Array.from({ length: 102 }, (_, index) => ({ ...template, uid: index + 1, messageId: `mail-${index}` })));
+    gateway.highestUid = 102;
+    const repository = new FakeRepository();
+    const input = { userId: "owner-id", mailbox: "owner@qq.com", now: new Date("2026-12-03"), mode: "history" as const, gateway, repository, classify: classifyOrderHeaders, parse: parseSource };
+    const first = await syncMailbox(input);
+    expect(first).toMatchObject({ nextUid: 100, scannedCount: 100 });
+    expect(repository.state).toBeNull();
+    expect(gateway.searchCriteria).toEqual({ since: new Date(0) });
+    const last = await syncMailbox({ ...input, afterUid: 100 });
+    expect(last).toMatchObject({ nextUid: null, scannedCount: 2 });
+    expect(repository.state?.lastSeenUid).toBe(102);
+    expect(repository.events).toHaveLength(102);
+    expect(repository.events.every((event) => event.reprocessExisting)).toBe(true);
+  });
+
+  it("stores a refused cancellation as ignored even when the sender is trusted", async () => {
+    const gateway = new FakeGateway();
+    gateway.headers.splice(1);
+    gateway.headers[0] = { ...gateway.headers[0], from: "info@cdjapan.co.jp", subject: "Re:cancel order number 12345" };
+    const repository = new FakeRepository();
+    await syncMailbox({
+      userId: "owner-id", mailbox: "owner@qq.com", now: new Date("2026-12-03"), gateway, repository,
+      classify: classifyOrderHeaders,
+      parse: async () => ({ payload: { merchant: "cdjapan", type: "cancellation", externalOrderId: "12345", occurredAt: "2026-12-03T00:00:00Z", cancellationScope: "unknown", items: [], itemHints: [] }, automaticStatusTrusted: true, ignoreReason: "客服拒绝取消" })
+    });
+    expect(repository.events[0]).toMatchObject({ status: "ignored", errors: ["客服拒绝取消"] });
   });
 
   it("advances the cursor across marketing mail even when no order mail matches", async () => {

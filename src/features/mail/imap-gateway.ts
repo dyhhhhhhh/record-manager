@@ -34,6 +34,7 @@ const INDEPENDENT_STORE_QUERIES: SearchObject[] = [
     ]
   },
   { from: "orders@cdjapan.co.jp", subject: "Order Confirmation #" },
+  { from: "cdjapan.co.jp", subject: "cancel order number" },
   { from: "info@cdjapan.co.jp", subject: "Order Update: We Shipped Your Order Today" }
 ];
 
@@ -91,6 +92,16 @@ export class QqImapGateway implements MailboxGateway {
       result.forEach((uid) => matchedUids.add(uid));
     }
     return [...matchedUids].sort((left, right) => left - right);
+  }
+
+  // Maintenance audit: do not apply the normal subject or date filters.
+  async searchCancellationCandidates() {
+    const uids = new Set<number>();
+    for (const from of ["imusic.dk", "hmv.co.jp", "madebymutant.com", "blackscreenrecords.com", "lacedmusic.com", "cdjapan.co.jp"]) {
+      const result = await this.client.search({ from, or: [{ subject: "cancel" }, { body: "cancel" }, { subject: "キャンセル" }] }, { uid: true });
+      if (result) result.forEach((uid) => uids.add(uid));
+    }
+    return [...uids].sort((a, b) => a - b);
   }
 
   async fetchHeaders(uids: number[]): Promise<MailHeader[]> {

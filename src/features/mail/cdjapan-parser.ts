@@ -18,12 +18,23 @@ type HeaderInput = {
 
 const CONFIRMATION_SUBJECT = /^Order Confirmation #(\d+)$/;
 const SHIPMENT_SUBJECT = "Order Update: We Shipped Your Order Today";
+const CANCELLATION_REPLY_SUBJECT = /^(?:re:\s*)*cancel order number\s*(\d+)\s*$/i;
+
+export function cdJapanCancellationReply(message: ParsedMail) {
+  const orderId = message.subject?.trim().match(CANCELLATION_REPLY_SUBJECT)?.[1];
+  const text = (message.text ?? "").split(/\r?\n/).filter((line) => !/^\s*>/.test(line)).join("\n");
+  if (!orderId) return null;
+  const confirmed = new RegExp(`\\bwe cancel(?:ed|led) your order ${orderId} and refunded it\\b`, "i").test(text);
+  const declined = new RegExp(`\\byour order ${orderId}\\b[\\s\\S]{0,300}\\bcannot be cancel(?:ed|led)\\b`, "i").test(text);
+  return { orderId, confirmed: confirmed && !declined, declined: declined && !confirmed };
+}
 
 export function classifyCdJapanHeaders(headers: HeaderInput): MailEventType | null {
   if (addressDomain(headers.from) !== "cdjapan.co.jp") return null;
   const subject = headers.subject.trim();
   if (CONFIRMATION_SUBJECT.test(subject)) return "order_confirmation";
   if (subject === SHIPMENT_SUBJECT) return "shipment";
+  if (CANCELLATION_REPLY_SUBJECT.test(subject)) return "cancellation";
   return null;
 }
 
@@ -136,6 +147,15 @@ export function parseCdJapanParsedMessage(message: ParsedMail): MailEventPayload
   if (!type) return null;
   if (!message.date || Number.isNaN(message.date.getTime())) throw new Error("CDJapan 邮件缺少有效日期");
   const text = message.text ?? "";
+  if (type === "cancellation") {
+    const reply = cdJapanCancellationReply(message)!;
+    return mailEventPayloadSchema.parse({
+      merchant: "cdjapan", type, externalOrderId: reply.orderId,
+      occurredAt: message.date.toISOString(),
+      cancellationScope: reply.confirmed ? "full" : "unknown",
+      cancelledItems: [], items: [], itemHints: []
+    });
+  }
   const externalOrderId = bodyOrderId(text);
 
   if (type === "order_confirmation") {

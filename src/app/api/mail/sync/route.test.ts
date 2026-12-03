@@ -36,6 +36,15 @@ describe("mail sync API range", () => {
     expect(runOwnerMailSync).toHaveBeenNthCalledWith(2, "owner-id", "since_last");
   });
 
+  it("passes a history cursor and rejects invalid cursors", async () => {
+    await POST(new Request("http://localhost/api/mail/sync?mode=history&after=123", { method: "POST" }));
+    expect(runOwnerMailSync).toHaveBeenCalledWith("owner-id", "history", 123);
+    runOwnerMailSync.mockClear();
+    const response = await POST(new Request("http://localhost/api/mail/sync?mode=history&after=-1", { method: "POST" }));
+    expect(response.status).toBe(400);
+    expect(runOwnerMailSync).not.toHaveBeenCalled();
+  });
+
   it("keeps the legacy full-rescan maintenance request", async () => {
     await POST(new Request("http://localhost/api/mail/sync?mode=full", { method: "POST" }));
 

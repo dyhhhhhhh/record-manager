@@ -69,7 +69,8 @@ type SyncMailboxInput = {
   userId: string;
   mailbox: string;
   now: Date;
-  mode?: "incremental" | "full";
+  mode?: "incremental" | "full" | "history";
+  afterUid?: number;
   range?: MailSyncRange;
   gateway: MailboxGateway;
   repository: MailSyncRepository;
@@ -79,7 +80,7 @@ type SyncMailboxInput = {
 
 export type SyncResult =
   | { status: "already_running"; scannedCount: 0; matchedCount: 0; failedCount: 0 }
-  | { status: "succeeded"; scannedCount: number; matchedCount: number; failedCount: number };
+  | { status: "succeeded"; scannedCount: number; matchedCount: number; failedCount: number; nextUid?: number | null };
 
 const RANGE_MONTHS: Record<Exclude<MailSyncRange, "since_last">, number> = {
   "1m": 1,
@@ -118,13 +119,17 @@ export async function syncMailbox(input: SyncMailboxInput): Promise<SyncResult> 
     const highestUid = await input.gateway.getHighestUid();
     const previousState = await input.repository.getState(input.userId, input.mailbox);
     const range = input.range ?? "since_last";
-    const full = input.mode === "full";
+    const history = input.mode === "history";
+    const full = input.mode === "full" || history;
     const incremental = !full && range === "since_last" && previousState?.uidValidity === uidValidity;
-    const selectedScanFrom = full || range === "since_last"
+    const selectedScanFrom = history ? new Date(0) : full || range === "since_last"
       ? monthsBefore(input.now, 12)
       : monthsBefore(input.now, RANGE_MONTHS[range]);
     const criteria = incremental ? { uidFrom: previousState.lastSeenUid + 1 } : { since: selectedScanFrom };
-    const uids = await input.gateway.search(criteria);
+    const allUids = await input.gateway.search(criteria);
+    const remainingUids = history ? allUids.filter((uid) => uid > (input.afterUid ?? 0)).sort((a, b) => a - b) : allUids;
+    const uids = history ? remainingUids.slice(0, 100) : remainingUids;
+    const nextUid = history && remainingUids.length > uids.length ? uids.at(-1)! : null;
     const headers = uids.length ? await input.gateway.fetchHeaders(uids) : [];
     scannedCount = headers.length;
 
@@ -157,9 +162,9 @@ export async function syncMailbox(input: SyncMailboxInput): Promise<SyncResult> 
           header,
           classification,
           payload: parsed.payload,
-          status: "pending",
+          status: parsed.ignoreReason ? "ignored" : "pending",
           automaticStatusTrusted: parsed.automaticStatusTrusted,
-          errors: parsed.trustWarning ? [parsed.trustWarning] : undefined,
+          errors: parsed.ignoreReason ? [parsed.ignoreReason] : parsed.trustWarning ? [parsed.trustWarning] : undefined,
           reprocessExisting: full
         });
       } catch (error) {
@@ -180,7 +185,7 @@ export async function syncMailbox(input: SyncMailboxInput): Promise<SyncResult> 
     }
 
     const lastSeenUid = uids.length ? Math.max(highestUid, ...uids) : highestUid;
-    await input.repository.saveState({
+    if (!history || nextUid === null) await input.repository.saveState({
       userId: input.userId,
       mailbox: input.mailbox,
       initialScanFrom: previousState
@@ -190,7 +195,7 @@ export async function syncMailbox(input: SyncMailboxInput): Promise<SyncResult> 
       lastSeenUid
     });
 
-    const result = { status: "succeeded" as const, scannedCount, matchedCount, failedCount };
+    const result = { status: "succeeded" as const, scannedCount, matchedCount, failedCount, ...(history ? { nextUid } : {}) };
     await input.repository.finish(runId, result);
     return result;
   } catch (error) {
